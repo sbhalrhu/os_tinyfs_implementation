@@ -149,23 +149,30 @@ int writeBlock(int disk, int bNum, void *block) {
      *
      *
      */
+    
+    /*use struct stat to go with fstat and feed file metadata into the variable.*/
     struct stat disk_info;
     off_t offset;
     ssize_t bytes_written;
 
+    /*test argument validity*/
     if (bNum < 0 || block == NULL) {
         return ERROR_INVALID_ARGUMENT;
     }
 
-    /*check that the requested block fits within the disk*/
+    /*test that the file exists*/
     if (fstat(disk, &disk_info) < 0) {
+        /*using ERROR_WRITE, it did not open properly though so ERROR_OPEN would be accurate too. */
         return ERROR_WRITE;
     }
+
+    /*check that the requested block fits within the disk size*/
     if (disk_info.st_size < BLOCKSIZE ||
         (off_t)bNum > (disk_info.st_size - BLOCKSIZE) / BLOCKSIZE) {
         return ERROR_INVALID_ARGUMENT;
     }
 
+    /*write a block at the given offset and verify that a full block was written*/
     offset = (off_t)bNum * BLOCKSIZE;
     bytes_written = pwrite(disk, block, BLOCKSIZE, offset);
     if (bytes_written != BLOCKSIZE) {
