@@ -28,7 +28,6 @@ int openDisk(char *filename, int nBytes) {
      * If nBytes = 0 AND the file does not exist, return an error.
      * 
      * 
-     * create function closeDisk AFTER IMPLEMENTING openDisk.
      * 
      */
     int disk;
@@ -52,7 +51,9 @@ int openDisk(char *filename, int nBytes) {
         return ERROR_INVALID_ARGUMENT;
     }
 
-    /*round disk size down to a multiple of BLOCKSIZE*/
+    /*if the disk file DOESN'T exist, create it.
+    round disk size down to a multiple of BLOCKSIZE.
+    use new disk size to create a new file.*/
     nBytes = nBytes - (nBytes % BLOCKSIZE);
     disk = open(filename, O_RDWR | O_CREAT | O_TRUNC, READ_WRITE_PERMS);
     if (disk < 0) {
@@ -73,16 +74,10 @@ int closeDisk(int disk) {
      * param disk: the file descriptor of the open file to be closed.
      * retval on success: 0
      * retval on failure: a negative error code.
-     *
-     * Implementation depends on openDisk implementation.
-     * Functionality includes:
-     *      freeing resources allocated in openDisk
-     *      closing the open file's file descriptor
      */
     if (close(disk) < 0) {
         return ERROR_CLOSE;
     }
-
     return 0;
 }
 
@@ -107,23 +102,29 @@ int readBlock(int disk, int bNum, void *block) {
      * If the disk is unavailable (it has not been opened), return an error.
      * 
      */
+
+    /*use struct stat to go with fstat and feed file metadata into the variable.*/
     struct stat disk_info;
     off_t offset;
     ssize_t bytes_read;
 
+    /*test argument validity*/
     if (bNum < 0 || block == NULL) {
         return ERROR_INVALID_ARGUMENT;
     }
 
-    /*check that the requested block fits within the disk*/
+    /*test that the file exists*/
     if (fstat(disk, &disk_info) < 0) {
         return ERROR_READ;
     }
+
+    /*check that the requested block size is within the disk size*/
     if (disk_info.st_size < BLOCKSIZE ||
         (off_t)bNum > (disk_info.st_size - BLOCKSIZE) / BLOCKSIZE) {
         return ERROR_INVALID_ARGUMENT;
     }
 
+    /*read bNum blocks from the disk into block*/
     offset = (off_t)bNum * BLOCKSIZE;
     bytes_read = pread(disk, block, BLOCKSIZE, offset);
     if (bytes_read != BLOCKSIZE) {
