@@ -1,7 +1,7 @@
+FEATURES:
+
 Julian Elliot
 Sahib Bhalrhu
-
-FEATURES:
 
 Our tinyFS implementation is not fully complete. We did not have enough time to finish tfs_writeFile and tfs_deleteFile, so we left them blank for the most part, and return an error. Our libDisk seems to work and the rest of the functions in tinyFS seem to perform alright, but the tests will still fail since we left those two functions out.
 
