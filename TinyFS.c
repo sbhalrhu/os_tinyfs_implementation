@@ -24,6 +24,7 @@ struct open_file {
     struct open_file *next;
 };
 
+/*create linked list of open files with head node named open_file*/
 static struct open_file *open_files = NULL;
 
 /*create an inode in the first free block and advance the free list*/
@@ -34,11 +35,29 @@ static int create_inode(char *name, int *inode_number) {
     int block_count;
     int first_free;
 
+    /*read block 0 (superblock) superblock variable.
+     *test that it was successfully read*/
     if (readBlock(mounted_disk, 0, superblock) < 0) {
         return ERROR_READ;
     }
+
+
+
+
+    /*SUPERBLOCK FORMAT:
+    byte 0: block type (SUPERBLOCK)
+    byte 1: magic number
+
+    bytes 4-5: block count (2 bytes so we can support the max value MAX_BLOCKS = 256)
+
+    byte 6: first free block (head of the linked list of free blocks)
+    all other bytes are empty.
+    */
+
+
+
     block_count = superblock[4] | (superblock[5] << 8);
-    first_free = superblock[8];
+    first_free = superblock[6];
     if (first_free == 0) {
         return ERROR_DISK_FULL;
     }
@@ -61,7 +80,7 @@ static int create_inode(char *name, int *inode_number) {
     if (writeBlock(mounted_disk, first_free, inode) < 0) {
         return ERROR_WRITE;
     }
-    superblock[8] = free_block[2];
+    superblock[6] = free_block[2];
     if (writeBlock(mounted_disk, 0, superblock) < 0) {
         /*try to restore the free block if updating the superblock fails*/
         writeBlock(mounted_disk, first_free, free_block);
@@ -95,7 +114,7 @@ int tfs_mkfs(char *filename, int nBytes) {
     block[4] = block_count & 0xff;
     block[5] = (block_count >> 8) & 0xff;
     if (block_count > 1) {
-        block[8] = 1;
+        block[6] = 1;
     }
     if (writeBlock(disk, 0, block) < 0) {
         closeDisk(disk);
