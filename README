@@ -7,6 +7,6 @@ Our tinyFS implementation is not fully complete. We did not have enough time to 
 
 A choice we made for the design was using linked blocks using byte 2. Since the link is one byte, it can store block numbers from 0 to 255, so the filesystem supports up to 256 blocks.
 
-Multi-byte values on disk use big-endian byte order: the superblock block count is stored in bytes 4-5, and an inode's file size is stored in bytes 13-16. Disk images created with the previous little-endian format must be reformatted or migrated.
+We used a linked list of free blocks to keep track of which blocks are available. To find a file, we scan through the disk blocks looking for an inode with the same name. We also use a linked list in memory to keep track of open files and their current positions.
 
 We didn't have enough time for extra functionality as well
