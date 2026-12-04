@@ -1,73 +1,10 @@
-FEATURES: 
+Julian Elliot
+Sahib Bhalrhu
 
-TinyFS project notes
-===================
+FEATURES:
 
-Proposed block layout
----------------------
-Each block is 256 bytes. All blocks use this header:
+Our tinyFS implementation is not fully complete. We did not have enough time to finish tfs_writeFile and tfs_deleteFile, so we left them blank for the most part, and return an error. Our libDisk seems to work and the rest of the functions in tinyFS seem to perform alright, but the tests will still fail since we left those two functions out.
 
-  Byte 0: block type (1 = superblock, 2 = inode, 3 = file extent, 4 = free)
-  Byte 1: magic number 0x44
-  Byte 2: next block number for free and file extent chains; 0 otherwise
-  Byte 3: 0 (unused)
+A choice we made for the design was using linked blocks using byte 2. Since the link is one byte, it can store block numbers from 0 to 255, so the filesystem supports up to 256 blocks.
 
-Use unsigned integers stored in little-endian byte order. Block links are
-one-byte block numbers; 0 means no next block. Block 0 is the superblock and
-is never in a free or file-data chain. A one-byte link limits this design to
-256 blocks (block numbers 0-255), or 65536 bytes. Other disk sizes are
-supported within that limit; check with the instructor whether this limit is
-acceptable. The layouts below are a plan, not an indication that the
-features are implemented.
-
-  Superblock (block 0):
-    Bytes 4-7:   total number of blocks
-    Byte 8:      first free block number
-    Byte 9:      root inode block number (0 when unused in the flat layout)
-
-  Inode (one block per file):
-    Bytes 4-12:  name (up to 8 alphanumeric characters plus a null byte)
-    Bytes 13-16: file size in bytes
-    Byte 17:     first file extent block number
-    Byte 21:     read-only flag (0 = read/write, 1 = read-only)
-    Bytes 22-29: creation time
-    Bytes 30-37: modification time
-    Bytes 38-45: access time
-
-  File extent:
-    Byte 2:      next extent block number, or 0 for the last block
-    Bytes 4-255: file data (252 bytes); zero unused bytes in the last block
-
-  Free block:
-    Byte 2:      next free block number, or 0 for the end of the list
-    Bytes 4-255: unused
-
-Store timestamps as 64-bit seconds since the Unix epoch. Zero unused bytes
-when initializing blocks. To find a file by name, scan the blocks for inodes;
-this keeps the required flat namespace simple. The free list tracks available
-blocks, while each inode's extent chain holds the file contents.
-
-Project checklist
------------------
-- Implement the disk emulator: openDisk, closeDisk, readBlock, writeBlock.
-  Reads and writes operate on complete 256-byte blocks. Opening an existing
-  disk with nBytes = 0 must preserve its contents.
-- Implement the core TinyFS API: tfs_mkfs, tfs_mount, tfs_unmount,
-  tfs_openFile, tfs_closeFile, tfs_writeFile, tfs_deleteFile, tfs_readByte,
-  and tfs_seek. Only one filesystem may be mounted at a time.
-- Use a default disk size of 10240 bytes (40 blocks), and support other sizes
-  within the proposed 256-block limit, subject to instructor confirmation.
-- Define informational negative error codes in tinyFS_errno.h. Do not use
-  error codes as status in subsequent conditionals, per the assignment.
-- Implement 30% worth of additional features. Planned choices:
-  B: directory listing and file renaming (10%).
-  D: read-only files and writeByte (10%).
-  E: creation, modification, and access timestamps (10%).
-  Mark additional feature code clearly. Update the FEATURES line only as
-  features are implemented; list their letters in alphabetical order.
-- Write a demo program that exercises the core API and selected features.
-- Supply source and header files, a Makefile producing ./libDisk, ./tinyFS,
-  and ./tinyFSDemo, and a README in a tar.gz archive for Canvas.
-- Add partner names, implementation tradeoffs, feature demonstrations,
-  limitations, and known bugs to this README before submission.
-- Submit a 5-10 minute demo video showing the features and how they are tested.
+We didn't have enough time for extra functionality as well
