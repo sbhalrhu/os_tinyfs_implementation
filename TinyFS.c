@@ -27,7 +27,7 @@ struct open_file {
 /*create linked list of open files with head node named open_file*/
 static struct open_file *open_files = NULL;
 
-/*create an inode in the first free block and advance the free list*/
+/*helper function to create an inode in the first free block and advance the free list*/
 static int create_inode(char *name, int *inode_number) {
     unsigned char superblock[BLOCKSIZE];
     unsigned char free_block[BLOCKSIZE];
@@ -48,45 +48,62 @@ static int create_inode(char *name, int *inode_number) {
     byte 0: block type (SUPERBLOCK)
     byte 1: magic number
 
-    bytes 4-5: block count (2 bytes so we can support the max value MAX_BLOCKS = 256)
+    bytes 4-5: block count, big-endian (2 bytes so we can support MAX_BLOCKS = 256)
 
     byte 6: first free block (head of the linked list of free blocks)
     all other bytes are empty.
     */
 
+    /*INODE FORMAT:
+    *byte 0: block type (INODE)
+    *byte 1: magic number
+    *bytes 4-12: filename (up to 8 alphanumeric characters, plus a zero byte as a terminator)
+    *bytes 13-16: file size in bytes (4 bytes, big-endian)
+    *byte 17: block number of the file's FIRST DATA BLOCK. 
+        if byte 17 = 0, the file has no data blocks yet.
+    *bytes 18-255: unused, initialized to zero.
+    *
+    */
 
 
-    block_count = superblock[4] | (superblock[5] << 8);
+    block_count = (superblock[4] << 8) | superblock[5];
     first_free = superblock[6];
+    /*check that there is a free block available*/
     if (first_free == 0) {
         return ERROR_DISK_FULL;
     }
+    /*check that block count is within bounds*/
     if (block_count < 1 || block_count > MAX_BLOCKS || first_free >= block_count) {
         return ERROR_INVALID_FORMAT;
     }
+    /*check that mounted disk is valid*/
     if (readBlock(mounted_disk, first_free, free_block) < 0) {
         return ERROR_READ;
     }
+    /*check predefined free block data (see assignment spec)*/
     if (free_block[0] != FREE_BLOCK || free_block[1] != MAGIC_NUMBER ||
         free_block[2] >= block_count || free_block[2] == first_free) {
         return ERROR_INVALID_FORMAT;
     }
 
-    /*save the next free block before replacing this block with an inode*/
+    /*initialize inode to be all 0s, then fill in specified details including filename*/
     memset(inode, 0, BLOCKSIZE);
     inode[0] = INODE;
     inode[1] = MAGIC_NUMBER;
     memcpy(&inode[4], name, strlen(name));
+    /*write the inode data to the first free block. check success.*/
     if (writeBlock(mounted_disk, first_free, inode) < 0) {
         return ERROR_WRITE;
     }
+    /*set free block indicator in superblock to next free block (traverse list)*/
     superblock[6] = free_block[2];
+    /*if updating the superblock fails, try to undo the change and free the block back up*/
     if (writeBlock(mounted_disk, 0, superblock) < 0) {
-        /*try to restore the free block if updating the superblock fails*/
         writeBlock(mounted_disk, first_free, free_block);
         return ERROR_WRITE;
     }
 
+    /*set inode number to the block number of the created inode*/
     *inode_number = first_free;
     return 0;
 }
@@ -111,8 +128,8 @@ int tfs_mkfs(char *filename, int nBytes) {
     memset(block, 0, BLOCKSIZE);
     block[0] = SUPERBLOCK;
     block[1] = MAGIC_NUMBER;
-    block[4] = block_count & 0xff;
-    block[5] = (block_count >> 8) & 0xff;
+    block[4] = (block_count >> 8) & 0xff;
+    block[5] = block_count & 0xff;
     if (block_count > 1) {
         block[6] = 1;
     }
@@ -230,7 +247,7 @@ fileDescriptor tfs_openFile(char *name) {
         free(entry);
         return ERROR_READ;
     }
-    block_count = block[4] | (block[5] << 8);
+    block_count = (block[4] << 8) | block[5];
     if (block_count < 1 || block_count > MAX_BLOCKS) {
         free(entry);
         return ERROR_INVALID_FORMAT;
@@ -328,9 +345,9 @@ int tfs_readByte(fileDescriptor FD, char *buffer) {
         return ERROR_INVALID_FORMAT;
     }
 
-    /*file size is stored in four little-endian bytes*/
-    size = (unsigned int)inode[13] | ((unsigned int)inode[14] << 8) |
-           ((unsigned int)inode[15] << 16) | ((unsigned int)inode[16] << 24);
+    /*file size is stored in four big-endian bytes*/
+    size = ((unsigned int)inode[13] << 24) | ((unsigned int)inode[14] << 16) |
+           ((unsigned int)inode[15] << 8) | (unsigned int)inode[16];
     if ((unsigned int)entry->position >= size) {
         return ERROR_EOF;
     }
