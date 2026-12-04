@@ -319,10 +319,12 @@ int tfs_closeFile(fileDescriptor FD) {
     struct open_file *current = open_files;
     struct open_file *previous = NULL;
 
+    /*check that a disk is mounted*/
     if (mounted_disk < 0) {
         return ERROR_NOT_MOUNTED;
     }
-    /*unlink the matching entry and release its memory*/
+
+    /*unlink the current entry from the list, then free its memory*/
     while (current != NULL) {
         if (current->descriptor == FD) {
             if (previous == NULL) {
@@ -336,9 +338,11 @@ int tfs_closeFile(fileDescriptor FD) {
         previous = current;
         current = current->next;
     }
+    /*should return within while loop. otherwise, error*/
     return ERROR_BAD_DESCRIPTOR;
 }
 
+/*read a byte from a file into a buffer*/
 int tfs_readByte(fileDescriptor FD, char *buffer) {
     struct open_file *entry;
     unsigned char inode[BLOCKSIZE];
@@ -353,7 +357,8 @@ int tfs_readByte(fileDescriptor FD, char *buffer) {
     if (buffer == NULL) {
         return ERROR_INVALID_ARGUMENT;
     }
-    /*find the open file with this descriptor*/
+
+    /*find the open file corresponding to the given descriptor*/
     entry = open_files;
     while (entry != NULL && entry->descriptor != FD) {
         entry = entry->next;
@@ -368,14 +373,16 @@ int tfs_readByte(fileDescriptor FD, char *buffer) {
         return ERROR_INVALID_FORMAT;
     }
 
-    /*file size is stored in four big-endian bytes*/
+    /*file size is stored in four big-endian bytes, allows for some futureproofing*/
     size = ((unsigned int)inode[13] << 24) | ((unsigned int)inode[14] << 16) |
            ((unsigned int)inode[15] << 8) | (unsigned int)inode[16];
+    
+    /*check that the position is within the file bounds*/
     if ((unsigned int)entry->position >= size) {
         return ERROR_EOF;
     }
 
-    /*follow the extent chain to the block containing the current position*/
+    /*follow the data block chain to the block containing the current position*/
     block_number = inode[17];
     block_index = entry->position / EXTENT_DATA_SIZE;
     for (int i = 0; i <= block_index; i++) {
@@ -391,21 +398,27 @@ int tfs_readByte(fileDescriptor FD, char *buffer) {
         block_number = block[2];
     }
 
+    /*read the byte at the current position and increment the position*/
     *buffer = block[4 + entry->position % EXTENT_DATA_SIZE];
     entry->position++;
     return 0;
 }
 
+/*change the position within a file to a given offset.
+ *effectively seeking out a specific byte and setting current position within a file to that value.
+*/
 int tfs_seek(fileDescriptor FD, int offset) {
     struct open_file *entry;
 
+    /*check argument validity*/
     if (mounted_disk < 0) {
         return ERROR_NOT_MOUNTED;
     }
     if (offset < 0) {
         return ERROR_INVALID_ARGUMENT;
     }
-    /*find the open file with this descriptor*/
+
+    /*find the open file corresponding to the given descriptor*/
     entry = open_files;
     while (entry != NULL && entry->descriptor != FD) {
         entry = entry->next;
@@ -414,7 +427,7 @@ int tfs_seek(fileDescriptor FD, int offset) {
         return ERROR_BAD_DESCRIPTOR;
     }
 
-    /*positions at or past the end are allowed; reading there returns EOF*/
+    /*set the file position to the offset*/
     entry->position = offset;
     return 0;
 }
