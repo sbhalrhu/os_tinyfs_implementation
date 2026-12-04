@@ -3,6 +3,8 @@ CFLAGS = -Wall -g
 PROG = diskTest
 OBJS = diskTest.o libDisk.o
 
+all: $(PROG) tfsTest
+
 $(PROG): $(OBJS)
 	$(CC) $(CFLAGS) -o $(PROG) $(OBJS)
 
@@ -17,3 +19,6 @@ libDisk.o: libDisk.c libDisk.h tinyFS_errno.h
 
 tfsTest: tfsTest.c TinyFS.o libDisk.o
 	$(CC) $(CFLAGS) -o $@ $^
+
+clean:
+	rm -f diskTest tfsTest diskTest.o TinyFS.o libDisk.o

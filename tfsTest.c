@@ -6,9 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "tinyFS.h"
-#include "libTinyFS.h"
-#include "TinyFS_errno.h"
+#include "TinyFS.h"
+#include "tinyFS_errno.h"
 
 /* simple helper function to fill Buffer with as many inPhrase strings as possible before reaching size */
 int
