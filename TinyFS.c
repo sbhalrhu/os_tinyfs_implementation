@@ -51,6 +51,7 @@ static int create_inode(char *name, int *inode_number) {
     bytes 4-5: block count, big-endian (2 bytes so we can support MAX_BLOCKS = 256)
 
     byte 6: first free block (head of the linked list of free blocks)
+    byte 7: root inode block number
     all other bytes are empty.
     */
 
@@ -115,7 +116,7 @@ int tfs_mkfs(char *filename, int nBytes) {
     int disk;
 
     /*test argument validity*/
-    if (filename == NULL || nBytes < BLOCKSIZE || nBytes / BLOCKSIZE > MAX_BLOCKS) {
+    if (filename == NULL || nBytes < 2 * BLOCKSIZE || nBytes / BLOCKSIZE > MAX_BLOCKS) {
         return ERROR_INVALID_ARGUMENT;
     }
 
@@ -127,22 +128,32 @@ int tfs_mkfs(char *filename, int nBytes) {
         return ERROR_OPEN;
     }
 
-    /*initialize superblock and set first free block to block 1*/
+    /*block 0 is the superblock and block 1 is the root inode*/
     memset(block, 0, BLOCKSIZE);
     block[0] = SUPERBLOCK;
     block[1] = MAGIC_NUMBER;
     block[4] = (block_count >> 8) & 0xff;
     block[5] = block_count & 0xff;
-    if (block_count > 1) {
-        block[6] = 1;
+    if (block_count > 2) {
+        block[6] = 2;
     }
+    block[7] = 1;
     if (writeBlock(disk, 0, block) < 0) {
         closeDisk(disk);
         return ERROR_WRITE;
     }
 
-    /*initialize all blocks as free blocks and link into the free list*/
-    for (int i = 1; i < block_count; i++) {
+    /*initialize the root inode; files are still found by scanning blocks*/
+    memset(block, 0, BLOCKSIZE);
+    block[0] = INODE;
+    block[1] = MAGIC_NUMBER;
+    if (writeBlock(disk, 1, block) < 0) {
+        closeDisk(disk);
+        return ERROR_WRITE;
+    }
+
+    /*initialize the remaining blocks as a linked list of free blocks*/
+    for (int i = 2; i < block_count; i++) {
         memset(block, 0, BLOCKSIZE);
         block[0] = FREE_BLOCK;
         block[1] = MAGIC_NUMBER;
@@ -230,6 +241,7 @@ fileDescriptor tfs_openFile(char *name) {
     struct open_file *entry;
     struct open_file *current;
     int block_count;
+    int root_inode;
     int inode_number = 0;
     int descriptor = 0;
     int result;
@@ -268,13 +280,17 @@ fileDescriptor tfs_openFile(char *name) {
         return ERROR_READ;
     }
     block_count = (block[4] << 8) | block[5];
+    root_inode = block[7];
     if (block_count < 1 || block_count > MAX_BLOCKS) {
         free(entry);
         return ERROR_INVALID_FORMAT;
     }
 
-    /*find an a free inode*/
+    /*scan file inodes, skipping the root inode*/
     for (int i = 1; i < block_count; i++) {
+        if (i == root_inode) {
+            continue;
+        }
         if (readBlock(mounted_disk, i, block) < 0) {
             free(entry);
             return ERROR_READ;
