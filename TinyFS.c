@@ -455,8 +455,3 @@ int tfs_writeFile(fileDescriptor FD, char *buffer, int size) {
     (void)size;
     return ERROR_NOT_IMPLEMENTED;
 }
-
-int tfs_deleteFile(fileDescriptor FD) {
-    (void)FD;
-    return ERROR_NOT_IMPLEMENTED;
-}
