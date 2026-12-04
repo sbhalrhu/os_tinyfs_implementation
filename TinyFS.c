@@ -108,23 +108,26 @@ static int create_inode(char *name, int *inode_number) {
     return 0;
 }
 
+/*Create a blank TinyFS of size nBytes on the disk filename*/
 int tfs_mkfs(char *filename, int nBytes) {
     unsigned char block[BLOCKSIZE];
     int block_count;
     int disk;
 
-    /*byte 2 holds a block number, so it can link up to block 255*/
+    /*test argument validity*/
     if (filename == NULL || nBytes < BLOCKSIZE || nBytes / BLOCKSIZE > MAX_BLOCKS) {
         return ERROR_INVALID_ARGUMENT;
     }
 
     block_count = nBytes / BLOCKSIZE;
+
+    /*test that disk was opened successfully*/
     disk = openDisk(filename, nBytes);
     if (disk < 0) {
         return ERROR_OPEN;
     }
 
-    /*write the superblock and the first free block number*/
+    /*initialize superblock and set first free block to block 1*/
     memset(block, 0, BLOCKSIZE);
     block[0] = SUPERBLOCK;
     block[1] = MAGIC_NUMBER;
@@ -138,7 +141,7 @@ int tfs_mkfs(char *filename, int nBytes) {
         return ERROR_WRITE;
     }
 
-    /*link all remaining blocks into the free list*/
+    /*initialize all blocks as free blocks and link into the free list*/
     for (int i = 1; i < block_count; i++) {
         memset(block, 0, BLOCKSIZE);
         block[0] = FREE_BLOCK;
@@ -146,35 +149,43 @@ int tfs_mkfs(char *filename, int nBytes) {
         if (i + 1 < block_count) {
             block[2] = i + 1;
         }
+        /*test that the block can be written to properly. 
+         otherwise, close the disk and the file system.
+        */
         if (writeBlock(disk, i, block) < 0) {
             closeDisk(disk);
             return ERROR_WRITE;
         }
     }
 
+    /*check that the disk was closed successfully*/
     if (closeDisk(disk) < 0) {
         return ERROR_CLOSE;
     }
     return 0;
 }
 
+/*Mount a disk (represented by a file) to have the file system implemented in.*/
 int tfs_mount(char *diskname) {
     unsigned char block[BLOCKSIZE];
     int disk;
 
+    /*check to see if the static variable is already initialized*/
     if (mounted_disk >= 0) {
         return ERROR_ALREADY_MOUNTED;
     }
+    /*test argument validity*/
     if (diskname == NULL) {
         return ERROR_INVALID_ARGUMENT;
     }
 
+    /*test that the disk was opened successfully*/
     disk = openDisk(diskname, 0);
     if (disk < 0) {
         return ERROR_OPEN;
     }
 
-    /*block 0 must be a TinyFS superblock*/
+    /*check that block 0 opens properly and is a valid superblock*/
     if (readBlock(disk, 0, block) < 0) {
         closeDisk(disk);
         return ERROR_READ;
@@ -184,17 +195,21 @@ int tfs_mount(char *diskname) {
         return ERROR_INVALID_FORMAT;
     }
 
+    /*update static variable storing mounted disk*/
     mounted_disk = disk;
     return 0;
 }
 
+/*Unmount a disk. Free all allocated resources.*/
 int tfs_unmount(void) {
     struct open_file *current;
 
+    /*verify that there is a disk mounted*/
     if (mounted_disk < 0) {
         return ERROR_NOT_MOUNTED;
     }
 
+    /*close the mounted disk and reset the static variable*/
     if (closeDisk(mounted_disk) < 0) {
         return ERROR_CLOSE;
     }
@@ -209,6 +224,7 @@ int tfs_unmount(void) {
     return 0;
 }
 
+/*open a file and add it to the open file entries list*/
 fileDescriptor tfs_openFile(char *name) {
     unsigned char block[BLOCKSIZE];
     struct open_file *entry;
@@ -219,9 +235,12 @@ fileDescriptor tfs_openFile(char *name) {
     int result;
     size_t length;
 
+    /*check that a disk is mounted*/
     if (mounted_disk < 0) {
         return ERROR_NOT_MOUNTED;
     }
+
+    /*check argument validity*/
     if (name == NULL) {
         return ERROR_INVALID_ARGUMENT;
     }
@@ -229,7 +248,8 @@ fileDescriptor tfs_openFile(char *name) {
     if (length == 0 || length > 8) {
         return ERROR_INVALID_ARGUMENT;
     }
-    /*file names may contain only letters and numbers*/
+
+    /*file names may contain only letters and numbers so check that the characters are valid*/
     for (size_t i = 0; i < length; i++) {
         if (!((name[i] >= 'a' && name[i] <= 'z') ||
               (name[i] >= 'A' && name[i] <= 'Z') ||
@@ -238,7 +258,7 @@ fileDescriptor tfs_openFile(char *name) {
         }
     }
 
-    /*allocate the table entry before creating a file on disk*/
+    /*allocate the open file (table) entry before creating a file on disk*/
     entry = malloc(sizeof(struct open_file));
     if (entry == NULL) {
         return ERROR_NO_MEMORY;
@@ -253,7 +273,7 @@ fileDescriptor tfs_openFile(char *name) {
         return ERROR_INVALID_FORMAT;
     }
 
-    /*find an existing inode by scanning the flat filesystem*/
+    /*find an a free inode*/
     for (int i = 1; i < block_count; i++) {
         if (readBlock(mounted_disk, i, block) < 0) {
             free(entry);
@@ -265,6 +285,7 @@ fileDescriptor tfs_openFile(char *name) {
             break;
         }
     }
+    /*if no existing inode is found, create a new one*/
     if (inode_number == 0) {
         result = create_inode(name, &inode_number);
         if (result < 0) {
@@ -273,7 +294,7 @@ fileDescriptor tfs_openFile(char *name) {
         }
     }
 
-    /*find an unused descriptor; different opens have separate positions*/
+    /*find the next available descriptor number and assign it to the current entry in the open file list*/
     current = open_files;
     while (current != NULL) {
         if (current->descriptor == descriptor) {
@@ -284,6 +305,7 @@ fileDescriptor tfs_openFile(char *name) {
         }
     }
 
+    /*initialize open file entry*/
     entry->descriptor = descriptor;
     entry->inode_block = inode_number;
     entry->position = 0;
@@ -292,6 +314,7 @@ fileDescriptor tfs_openFile(char *name) {
     return descriptor;
 }
 
+/*close a given file*/
 int tfs_closeFile(fileDescriptor FD) {
     struct open_file *current = open_files;
     struct open_file *previous = NULL;
